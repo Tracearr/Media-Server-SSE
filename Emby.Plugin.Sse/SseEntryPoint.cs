@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Emby.Plugin.Sse.Logging;
+using MediaBrowser.Controller.Authentication;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Controller.Session;
@@ -68,6 +70,12 @@ namespace Emby.Plugin.Sse
             _sessionManager.PlaybackStopped += OnPlaybackStopped;
             _sessionManager.SessionStarted += OnSessionStarted;
             _sessionManager.SessionEnded += OnSessionEnded;
+            _sessionManager.AuthenticationSucceeded += OnAuthenticationSucceeded;
+            _sessionManager.AuthenticationFailed += OnAuthenticationFailed;
+            _userManager.UserCreated += OnUserCreated;
+            _userManager.UserUpdated += OnUserUpdated;
+            _userManager.UserPolicyUpdated += OnUserUpdated;
+            _userManager.UserDeleted += OnUserDeleted;
             _libraryManager.ItemAdded += OnItemAdded;
             _libraryManager.ItemRemoved += OnItemRemoved;
             _activityManager.EntryCreated += OnActivityEntryCreated;
@@ -86,6 +94,12 @@ namespace Emby.Plugin.Sse
             _sessionManager.PlaybackStopped -= OnPlaybackStopped;
             _sessionManager.SessionStarted -= OnSessionStarted;
             _sessionManager.SessionEnded -= OnSessionEnded;
+            _sessionManager.AuthenticationSucceeded -= OnAuthenticationSucceeded;
+            _sessionManager.AuthenticationFailed -= OnAuthenticationFailed;
+            _userManager.UserCreated -= OnUserCreated;
+            _userManager.UserUpdated -= OnUserUpdated;
+            _userManager.UserPolicyUpdated -= OnUserUpdated;
+            _userManager.UserDeleted -= OnUserDeleted;
             _libraryManager.ItemAdded -= OnItemAdded;
             _libraryManager.ItemRemoved -= OnItemRemoved;
             _activityManager.EntryCreated -= OnActivityEntryCreated;
@@ -266,6 +280,76 @@ namespace Emby.Plugin.Sse
                 SessionId = session.Id,
                 UserId = session.UserId
             });
+        }
+
+        private void OnAuthenticationSucceeded(object sender, GenericEventArgs<AuthenticationResult> e)
+        {
+            // Never let a broadcast failure throw into the server's login handling
+            try
+            {
+                var user = e.Argument.User;
+                var session = e.Argument.SessionInfo;
+                _broadcaster?.Broadcast(new SseEvent
+                {
+                    EventType = "user.login",
+                    UserId = user.Id,
+                    Username = user.Name,
+                    SessionId = session?.Id,
+                    App = session?.Client,
+                    Device = session?.DeviceName,
+                    DeviceId = session?.DeviceId,
+                    IpAddress = session?.RemoteEndPoint?.ToString(),
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.ErrorException("Failed to broadcast user.login", ex);
+            }
+        }
+
+        // The request carries the password that was tried: copy fields out, never log or serialize it
+        private void OnAuthenticationFailed(object sender, GenericEventArgs<AuthenticationRequest> e)
+        {
+            try
+            {
+                var request = e.Argument;
+                _broadcaster?.Broadcast(new SseEvent
+                {
+                    EventType = "user.login.failed",
+                    Username = request.Username,
+                    App = request.App,
+                    Device = request.DeviceName,
+                    DeviceId = request.DeviceId,
+                    IpAddress = request.RemoteAddress?.ToString(),
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.ErrorException("Failed to broadcast user.login.failed", ex);
+            }
+        }
+
+        private void OnUserCreated(object sender, GenericEventArgs<User> e) => HandleUserEvent(e.Argument, "user.created");
+
+        private void OnUserUpdated(object sender, GenericEventArgs<User> e) => HandleUserEvent(e.Argument, "user.updated");
+
+        private void OnUserDeleted(object sender, GenericEventArgs<User> e) => HandleUserEvent(e.Argument, "user.deleted");
+
+        private void HandleUserEvent(User user, string eventType)
+        {
+            try
+            {
+                _broadcaster?.Broadcast(new SseEvent
+                {
+                    EventType = eventType,
+                    UserId = user.Id.ToString("N"),
+                    Username = user.Name,
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.ErrorException($"Failed to broadcast {eventType}", ex);
+            }
         }
 
         private void OnItemAdded(object sender, ItemChangeEventArgs e) => HandleLibraryEvent(e, "library.item.added");

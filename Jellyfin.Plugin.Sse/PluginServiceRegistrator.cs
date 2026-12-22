@@ -1,7 +1,9 @@
 using MediaServer.Sse.Core.Broadcasting;
+using Jellyfin.Data.Events.Users;
 using Jellyfin.Plugin.Sse.Consumers;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Events;
+using MediaBrowser.Controller.Events.Authentication;
 using MediaBrowser.Controller.Events.Session;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Plugins;
@@ -21,6 +23,11 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddScoped<IEventConsumer<PlaybackProgressEventArgs>, PlaybackProgressSseConsumer>();
         serviceCollection.AddScoped<IEventConsumer<SessionStartedEventArgs>, SessionStartSseConsumer>();
         serviceCollection.AddScoped<IEventConsumer<SessionEndedEventArgs>, SessionEndSseConsumer>();
+        serviceCollection.AddScoped<IEventConsumer<AuthenticationResultEventArgs>, LoginSseConsumer>();
+        serviceCollection.AddScoped<IEventConsumer<AuthenticationRequestEventArgs>, LoginSseConsumer>();
+        serviceCollection.AddScoped<IEventConsumer<UserCreatedEventArgs>, UserSseConsumer>();
+        serviceCollection.AddScoped<IEventConsumer<UserUpdatedEventArgs>, UserSseConsumer>();
+        serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, UserSseConsumer>();
 
         serviceCollection.AddHostedService<LibrarySseConsumer>();
         serviceCollection.AddHostedService<ActivitySseConsumer>();

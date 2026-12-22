@@ -8,7 +8,7 @@ Jellyfin and Emby plugins that add a Server-Sent Events (SSE) endpoint for real-
 
 Neither Jellyfin nor Emby lets an outside app subscribe to playback events over a persistent HTTP connection. The webhook plugins push to external URLs, so your client has to run a reachable HTTP server of its own to listen. On Emby, webhooks also require a Premiere subscription. Jellyfin's WebSocket withholds session data from API-key clients ([jellyfin#13479](https://github.com/jellyfin/jellyfin/issues/13479)). That leaves polling `/Sessions`, which finds a session only after the fact.
 
-This plugin gives you a standard SSE endpoint on the server itself. Events fire when playback starts, stops, pauses, progresses, when sessions connect or disconnect, when items are added to or removed from a library, when a user downloads an item, when scheduled tasks run, and with server CPU/RAM utilization every 6 seconds. Pause is a first-class event, library items arrive one event per item, and no subscription is involved.
+This plugin gives you a standard SSE endpoint on the server itself. Events fire when playback starts, stops, pauses, progresses, when sessions connect or disconnect, when items are added to or removed from a library, when a user downloads an item, when users log in or accounts change, when scheduled tasks run, and with server CPU/RAM utilization every 6 seconds. Pause is a first-class event, library items arrive one event per item, and no subscription is involved.
 
 The [plugin docs](https://docs.tracearr.com/sse-plugin) cover [installation](https://docs.tracearr.com/sse-plugin/installation), the full [event reference](https://docs.tracearr.com/sse-plugin/events), [client examples](https://docs.tracearr.com/sse-plugin/consuming) in curl, JavaScript, and Python, [troubleshooting](https://docs.tracearr.com/sse-plugin/troubleshooting), and an honest [comparison with the webhook plugin, the WebSocket, and polling](https://docs.tracearr.com/sse-plugin/comparison).
 
@@ -70,6 +70,11 @@ The plugin answers immediately with a `hello` event carrying its version, so you
 | `stopped` | sessionId, itemId, userId, state, positionTicks, playedToCompletion | Playback stopped |
 | `session.start` | sessionId, userId | Device session connected |
 | `session.end` | sessionId, userId | Device session disconnected |
+| `user.login` | userId, username, sessionId, app, device, deviceId, ipAddress | A user logged in |
+| `user.login.failed` | username, app, device, deviceId, ipAddress | A login was rejected; `username` is what was typed |
+| `user.created` | userId, username | User account added |
+| `user.updated` | userId, username | User renamed or their permissions changed |
+| `user.deleted` | userId, username | User account removed |
 | `library.item.added` | itemId, itemType, parentId | Item finished being added to a library |
 | `library.item.removed` | itemId, itemType, parentId | Item removed from a library |
 | `library.item.downloaded` | userId, itemId, itemName, app, device | A user downloaded an item; `itemId` is absent on Emby |
@@ -116,6 +121,9 @@ data: {}
 - Library events fire once per changed item, no batching. Theme media and virtual/placeholder items (e.g. missing episodes) are filtered out, same as playback events. `parentId` is the item's immediate parent (a season for an episode, a library folder for a top-level series or movie), not necessarily the library root.
 - Emby also raises events for container folders (a new movie's directory arrives as `itemType: "Folder"` alongside the movie), and deleting a directory fires a removed event for the folder only, not each child. Jellyfin reports each media item individually in both directions. Don't assume added/removed pairs match one-to-one on Emby; treat removals as a cue to re-query.
 - Library event ids match what each server's REST API reports: the 32-character GUID form on Jellyfin, the numeric internal id on Emby. Emby playback events keep the GUID `itemId` they have always had.
+- `user.login` fires when someone signs in, not when an app reuses a saved token. `ipAddress` is the address the server recorded, so behind a reverse proxy it depends on the server's known-proxies setting.
+- `user.login.failed` covers wrong passwords on both servers. An unknown username is reported by Emby but not by Jellyfin, and neither reports a disabled account trying to log in. Passwords are never sent, but people do sometimes type one into the username box, so treat `username` as sensitive.
+- `user.updated` can repeat and doesn't say what changed, so use it as a cue to re-read the user. Emby also raises it on every login, on password changes, and twice for a rename. Jellyfin 12.0 raises it only for renames; permission changes, including disabling a user, need 12.1 or later.
 - `library.item.downloaded` comes from the server's activity log entry for `GET /Items/{id}/Download`. `itemName` is that entry's name as the server wrote it ("alice is downloading Heat"); `app` and `device` are parsed from its overview and omitted when the format doesn't match. `userId` is the 32-character GUID on both servers, the same id playback events carry; Emby's entry has the numeric internal id, which the plugin resolves to the user, and `userId` is omitted if no user matches.
 - `download.transcoded` covers Jellyfin clients that download at reduced quality: they pull a transcode through the stream endpoint, which writes no activity entry. Sessions are checked every 5 seconds. `itemId` and `bytesTranscoded` come from Jellyfin's internal transcoding job list and are omitted if a future Jellyfin release changes it.
 

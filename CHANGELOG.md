@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+### Added
+
+- `user.login` and `user.login.failed` events on Jellyfin and Emby. Payloads carry `username`, `app`, `device`, `deviceId`, and `ipAddress`; `user.login` adds `userId` and `sessionId`. Jellyfin does not report failed logins for usernames that don't exist.
+- `user.created`, `user.updated`, and `user.deleted` events on Jellyfin and Emby with `userId` and `username`. `user.updated` can repeat for one change, and on Emby it also fires on each login. Jellyfin 12.0 reports renames only; permission changes need 12.1 or later.
+
 ## [0.6.1] - 2026-11-02
 
 ### Fixed

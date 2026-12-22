@@ -1,11 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Text.Json;
 using System.Threading.Channels;
+using MediaBrowser.Controller.Authentication;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Activity;
+using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Events;
 using MediaBrowser.Model.Logging;
@@ -444,6 +448,112 @@ public class SseEntryPointTests : IDisposable
         Assert.NotNull(evt);
         Assert.Equal("Emby Web", evt!.App);
         Assert.Equal("Firefox", evt.Device);
+
+        entryPoint.Dispose();
+    }
+
+    [Fact]
+    public void AuthenticationSucceeded_BroadcastsUserLogin()
+    {
+        var entryPoint = CreateEntryPoint();
+        entryPoint.Run();
+        var userId = Guid.NewGuid().ToString("N");
+        var reader = Subscribe();
+
+        _sessionManager.Raise(
+            m => m.AuthenticationSucceeded += null,
+            _sessionManager.Object,
+            new GenericEventArgs<AuthenticationResult>(new AuthenticationResult
+            {
+                User = new UserDto { Id = userId, Name = "alice" },
+                SessionInfo = new SessionInfo
+                {
+                    Id = "session1",
+                    Client = "Emby Web",
+                    DeviceName = "Firefox",
+                    DeviceId = "device1",
+                    RemoteEndPoint = IPAddress.Parse("203.0.113.7"),
+                },
+            }));
+
+        var evt = ReadSingle(reader);
+        Assert.NotNull(evt);
+        Assert.Equal("user.login", evt!.EventType);
+        Assert.Equal(userId, evt.UserId);
+        Assert.Equal("alice", evt.Username);
+        Assert.Equal("session1", evt.SessionId);
+        Assert.Equal("Emby Web", evt.App);
+        Assert.Equal("Firefox", evt.Device);
+        Assert.Equal("device1", evt.DeviceId);
+        Assert.Equal("203.0.113.7", evt.IpAddress);
+
+        entryPoint.Dispose();
+    }
+
+    [Fact]
+    public void AuthenticationFailed_BroadcastsUserLoginFailedWithoutPassword()
+    {
+        var entryPoint = CreateEntryPoint();
+        entryPoint.Run();
+        var reader = Subscribe();
+
+        _sessionManager.Raise(
+            m => m.AuthenticationFailed += null,
+            _sessionManager.Object,
+            new GenericEventArgs<AuthenticationRequest>(new AuthenticationRequest
+            {
+                Username = "alice",
+                Password = "hunter2",
+                App = "Emby Web",
+                DeviceName = "Firefox",
+                DeviceId = "device1",
+                RemoteAddress = IPAddress.Parse("203.0.113.7"),
+            }));
+
+        var evt = ReadSingle(reader);
+        Assert.NotNull(evt);
+        Assert.Equal("user.login.failed", evt!.EventType);
+        Assert.Null(evt.UserId);
+        Assert.Equal("alice", evt.Username);
+        Assert.Equal("Emby Web", evt.App);
+        Assert.Equal("Firefox", evt.Device);
+        Assert.Equal("device1", evt.DeviceId);
+        Assert.Equal("203.0.113.7", evt.IpAddress);
+        Assert.DoesNotContain("hunter2", JsonSerializer.Serialize(evt));
+
+        entryPoint.Dispose();
+    }
+
+    [Fact]
+    public void UserCreated_BroadcastsUserCreated() =>
+        AssertUserEvent(m => m.UserCreated += null, "user.created");
+
+    [Fact]
+    public void UserUpdated_BroadcastsUserUpdated() =>
+        AssertUserEvent(m => m.UserUpdated += null, "user.updated");
+
+    [Fact]
+    public void UserPolicyUpdated_BroadcastsUserUpdated() =>
+        AssertUserEvent(m => m.UserPolicyUpdated += null, "user.updated");
+
+    [Fact]
+    public void UserDeleted_BroadcastsUserDeleted() =>
+        AssertUserEvent(m => m.UserDeleted += null, "user.deleted");
+
+    private void AssertUserEvent(Action<IUserManager> serverEvent, string eventType)
+    {
+        var entryPoint = CreateEntryPoint();
+        entryPoint.Run();
+        var user = new User { Id = Guid.NewGuid(), Name = "alice" };
+        var reader = Subscribe();
+
+        _userManager.Raise(serverEvent, _userManager.Object, new GenericEventArgs<User>(user));
+
+        var evt = ReadSingle(reader);
+        Assert.NotNull(evt);
+        Assert.Equal(eventType, evt!.EventType);
+        Assert.Equal(user.Id.ToString("N"), evt.UserId);
+        Assert.Equal("alice", evt.Username);
 
         entryPoint.Dispose();
     }
