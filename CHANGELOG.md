@@ -9,6 +9,10 @@ All notable changes to this project are documented here. The format is based on 
 - `user.login` and `user.login.failed` events on Jellyfin and Emby. Payloads carry `username`, `app`, `device`, `deviceId`, and `ipAddress`; `user.login` adds `userId` and `sessionId`. Jellyfin does not report failed logins for usernames that don't exist.
 - `user.created`, `user.updated`, and `user.deleted` events on Jellyfin and Emby with `userId` and `username`. `user.updated` can repeat for one change, and on Emby it also fires on each login. Jellyfin 12.0 reports renames only; permission changes need 12.1 or later.
 
+### Fixed
+
+- An open events stream held up server shutdown for 30 seconds on Jellyfin and Emby. `docker stop` gave up waiting and killed the server before it finished, and dashboard restarts took 30 seconds longer. The plugin now ends its streams as soon as the server starts to stop ([#8](https://github.com/Tracearr/Media-Server-SSE/issues/8)).
+
 ## [0.6.1] - 2026-11-02
 
 ### Fixed

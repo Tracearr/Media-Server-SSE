@@ -5,6 +5,7 @@ using MediaServer.Sse.Core.Broadcasting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Sse.Api;
@@ -12,7 +13,10 @@ namespace Jellyfin.Plugin.Sse.Api;
 [Authorize(Policy = Policies.RequiresElevation)]
 [ApiController]
 [Route("api/sse")]
-public class SseController(ISseEventBroadcaster broadcaster, ILogger<SseController> logger) : ControllerBase
+public class SseController(
+    ISseEventBroadcaster broadcaster,
+    IHostApplicationLifetime lifetime,
+    ILogger<SseController> logger) : ControllerBase
 {
     [HttpGet("events")]
     [Produces("text/event-stream")]
@@ -23,25 +27,29 @@ public class SseController(ISseEventBroadcaster broadcaster, ILogger<SseControll
         Response.Headers["X-Accel-Buffering"] = "no";
         Response.Headers.Connection = "keep-alive";
 
+        // Kestrel cancels RequestAborted on shutdown only after waiting out the host's 30s timeout
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(
+            HttpContext.RequestAborted, lifetime.ApplicationStopping);
+
         var (id, reader) = broadcaster.Subscribe();
         logger.LogInformation("SSE client connected: {Id}", id);
 
         try
         {
             var version = typeof(SsePlugin).Assembly.GetName().Version?.ToString();
-            await Response.WriteAsync(SseHello.BuildFrame(version, "jellyfin"), HttpContext.RequestAborted);
-            await Response.Body.FlushAsync(HttpContext.RequestAborted);
+            await Response.WriteAsync(SseHello.BuildFrame(version, "jellyfin"), cts.Token);
+            await Response.Body.FlushAsync(cts.Token);
 
-            await foreach (var evt in reader.ReadAllAsync(HttpContext.RequestAborted))
+            await foreach (var evt in reader.ReadAllAsync(cts.Token))
             {
                 var data = JsonSerializer.Serialize(evt);
-                await Response.WriteAsync($"event: {evt.EventType}\ndata: {data}\n\n", HttpContext.RequestAborted);
-                await Response.Body.FlushAsync(HttpContext.RequestAborted);
+                await Response.WriteAsync($"event: {evt.EventType}\ndata: {data}\n\n", cts.Token);
+                await Response.Body.FlushAsync(cts.Token);
             }
         }
         catch (OperationCanceledException)
         {
-            // expected on client disconnect
+            // expected on client disconnect or server shutdown
         }
         finally
         {

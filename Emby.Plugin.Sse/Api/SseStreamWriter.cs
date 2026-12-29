@@ -17,15 +17,21 @@ namespace Emby.Plugin.Sse.Api
 
         private readonly ISseEventBroadcaster _broadcaster;
         private readonly string? _version;
+        private readonly CancellationToken _serverStopping;
 
-        public SseStreamWriter(ISseEventBroadcaster broadcaster, string? version)
+        public SseStreamWriter(ISseEventBroadcaster broadcaster, string? version, CancellationToken serverStopping)
         {
             _broadcaster = broadcaster;
             _version = version;
+            _serverStopping = serverStopping;
         }
 
         public async Task WriteToAsync(IResponse response, CancellationToken cancellationToken)
         {
+            // On shutdown Emby cancels the token it passes in only after a 30s timeout
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _serverStopping);
+            cancellationToken = cts.Token;
+
             response.ContentType = "text/event-stream";
             response.SendChunked = true;
             response.AddHeader("Cache-Control", "no-cache");
@@ -87,7 +93,7 @@ namespace Emby.Plugin.Sse.Api
             }
             catch (OperationCanceledException)
             {
-                // expected on client disconnect
+                // expected on client disconnect or server shutdown
             }
             finally
             {

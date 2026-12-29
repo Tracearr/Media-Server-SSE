@@ -1,10 +1,18 @@
 using System;
+using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Services;
 
 namespace Emby.Plugin.Sse.Api
 {
     public class SseService : IService, IRequiresRequest
     {
+        private readonly ILogger _logger;
+
+        public SseService(ILogManager logManager)
+        {
+            _logger = logManager.GetLogger(GetType().Name);
+        }
+
         public IRequest Request { get; set; } = null!;
 
         public object Get(GetSseEvents request)
@@ -16,7 +24,7 @@ namespace Emby.Plugin.Sse.Api
             }
 
             var version = typeof(SsePlugin).Assembly.GetName().Version?.ToString();
-            return new SseStreamWriter(broadcaster, version);
+            return new SseStreamWriter(broadcaster, version, HostLifetime.GetStoppingToken(Request, _logger));
         }
     }
 }

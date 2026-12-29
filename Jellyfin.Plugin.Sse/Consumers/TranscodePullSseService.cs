@@ -26,7 +26,7 @@ public class TranscodePullSseService(
     private const int ScanIntervalMs = 5_000;
     private static readonly TimeSpan MinAge = TimeSpan.FromSeconds(20);
 
-    // Jellyfin 12.0 through 12.2 keep active jobs in TranscodeManager's private
+    // Jellyfin 12.0 through 12.4 keep active jobs in TranscodeManager's private
     // List<TranscodingJob> _activeTranscodingJobs (locked on itself). ITranscodeManager only
     // looks jobs up by play session id or output path, and a session exposes neither.
     private const string ActiveJobsField = "_activeTranscodingJobs";

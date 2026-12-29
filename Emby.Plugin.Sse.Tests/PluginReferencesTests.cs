@@ -13,6 +13,8 @@ public class PluginReferencesTests
     [InlineData("System.Text.Json", "8.0.0.0")]
     [InlineData("Microsoft.Extensions.Logging.Abstractions", "8.0.0.0")]
     [InlineData("System.IO.Pipelines", "8.0.0.0")]
+    [InlineData("Microsoft.AspNetCore.Http.Abstractions", "6.0.0.0")]
+    [InlineData("Microsoft.Extensions.Hosting.Abstractions", "8.0.0.0")]
     public void References_NoNewerThanEmbyShips(string assemblyName, string maxVersion)
     {
         var reference = typeof(SsePlugin).Assembly.GetReferencedAssemblies()
