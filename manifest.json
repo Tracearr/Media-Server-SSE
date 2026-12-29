@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/Tracearr/Media-Server-SSE/main/assets/tile.png",
     "versions": [
       {
+        "version": "0.7.0.0",
+        "changelog": "- `user.login` and `user.login.failed` events on Jellyfin and Emby. Payloads carry `username`, `app`, `device`, `deviceId`, and `ipAddress`; `user.login` adds `userId` and `sessionId`. Jellyfin does not report failed logins for usernames that don't exist.\n- `user.created`, `user.updated`, and `user.deleted` events on Jellyfin and Emby with `userId` and `username`. `user.updated` can repeat for one change, and on Emby it also fires on each login. Jellyfin 12.0 reports renames only; permission changes need 12.1 or later.\n\n\n- An open events stream held up server shutdown for 30 seconds on Jellyfin and Emby. `docker stop` gave up waiting and killed the server before it finished, and dashboard restarts took 30 seconds longer. The plugin now ends its streams as soon as the server starts to stop ([#8](https://github.com/Tracearr/Media-Server-SSE/issues/8)).",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Tracearr/Media-Server-SSE/releases/download/v0.7.0/Tracearr.Sse.Jellyfin_0.7.0.zip",
+        "checksum": "9a9f1a60e7742c4a9370e3fe56a4ef75",
+        "timestamp": "2026-12-29T23:30:44Z"
+      },
+      {
         "version": "0.6.1.0",
         "changelog": "- Emby plugin failed to start on Emby's macOS builds with `Could not load file or assembly 'System.Threading.Channels, Version=8.0.0.0'`, and `/emby/sse/events` returned 500. Those builds run on .NET 6 and bundle Channels 6.0; the plugin now references 6.0 ([#5](https://github.com/Tracearr/Media-Server-SSE/issues/5)).",
         "targetAbi": "12.0.0.0",
